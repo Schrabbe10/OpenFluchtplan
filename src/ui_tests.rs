@@ -526,3 +526,88 @@ fn import_in_neuen_tab() {
     assert_eq!(app.tabs[0].doc.objects.len(), 1);
     assert_eq!(app.tabs[1].name.as_deref(), Some("og"));
 }
+
+/// Linke obere Ecke der Zeichenfläche (aus Mausposition, Zoom und Verschiebung zurückgerechnet).
+fn canvas_origin(h: &mut Harness<'static, App>) -> Pos2 {
+    let p = canvas_point(0.0, 0.0);
+    h.input_mut().events.push(Event::PointerMoved(p));
+    h.run_steps(2);
+    let m = h.state().mouse_mm.expect("Maus über der Zeichenfläche");
+    let t = h.state().tab();
+    Pos2::new(p.x - m.x * t.zoom - t.offset.x, p.y - m.y * t.zoom - t.offset.y)
+}
+
+fn drag(h: &mut Harness<'static, App>, von: Pos2, nach: Pos2) {
+    pointer(h, von, true);
+    h.step();
+    for i in 1..=6 {
+        h.input_mut().events.push(Event::PointerMoved(von + (nach - von) * (i as f32 / 6.0)));
+        h.step();
+    }
+    pointer(h, nach, false);
+    h.run_steps(3);
+}
+
+#[test]
+fn hilfslinie_aus_dem_lineal_ziehen_und_wieder_entfernen() {
+    let mut h = harness();
+    let o = canvas_origin(&mut h);
+    // aus dem oberen Lineal nach unten ziehen: waagerechte Hilfslinie
+    drag(&mut h, Pos2::new(canvas_point(0.0, 0.0).x, o.y + 9.0), canvas_point(0.0, 0.0));
+    assert_eq!(h.state().doc().guides.len(), 1, "keine Hilfslinie entstanden");
+    let g = h.state().doc().guides[0];
+    assert!(!g.vertical);
+    // Punkte rasten an der Hilfslinie ein
+    h.state_mut().settings.point_snap = false;
+    h.state_mut().tool = Tool::Line;
+    click_canvas(&mut h, canvas_point(-50.0, 2.0));
+    click_canvas(&mut h, canvas_point(50.0, -2.0));
+    match &h.state().doc().objects.last().expect("Linie").kind {
+        ObjKind::Line { a, b } => assert!((a.y - g.at).abs() < 1e-3 && (b.y - g.at).abs() < 1e-3, "nicht eingerastet"),
+        k => panic!("Linie erwartet: {k:?}"),
+    }
+    // mit der Auswahl zurück ins Lineal ziehen: Hilfslinie weg
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    h.state_mut().tool = Tool::Select;
+    drag(&mut h, canvas_point(200.0, 0.0), Pos2::new(canvas_point(200.0, 0.0).x, o.y + 5.0));
+    assert!(h.state().doc().guides.is_empty(), "Hilfslinie nicht entfernt");
+}
+
+#[test]
+fn mausrad_blaettert_strg_rad_zoomt() {
+    let mut h = harness();
+    let p = canvas_point(0.0, 0.0);
+    h.input_mut().events.push(Event::PointerMoved(p));
+    h.run_steps(2);
+    let (z0, o0) = (h.state().tab().zoom, h.state().tab().offset);
+    h.input_mut().events.push(Event::MouseWheel { unit: egui::MouseWheelUnit::Line, delta: egui::vec2(0.0, -2.0), modifiers: Modifiers::NONE, phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel });
+    h.run_steps(2);
+    assert_eq!(h.state().tab().zoom, z0, "Mausrad darf nicht zoomen");
+    assert!(h.state().tab().offset.y < o0.y, "Mausrad blättert nicht");
+    h.input_mut().events.push(Event::MouseWheel { unit: egui::MouseWheelUnit::Line, delta: egui::vec2(0.0, 2.0), modifiers: Modifiers::COMMAND, phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel });
+    h.run_steps(2);
+    assert!(h.state().tab().zoom > z0, "Strg+Rad zoomt nicht");
+}
+
+#[test]
+fn hinweislinie_zeichnen() {
+    let mut h = harness();
+    click_label(&mut h, "Einfügen");
+    click_label(&mut h, "Hinweislinie");
+    assert_eq!(h.state().tool, Tool::Leader);
+    click_canvas(&mut h, canvas_point(0.0, 0.0));
+    click_canvas(&mut h, canvas_point(80.0, -40.0));
+    assert!(h.state().doc().objects.iter().any(|o| matches!(o.kind, ObjKind::Leader { .. })), "Hinweislinie nicht angelegt");
+}
+
+#[test]
+fn leeres_blatt_ohne_rahmen() {
+    let mut h = harness();
+    h.state_mut().new_blank(PaperFormat::A2, false);
+    h.run_steps(2);
+    let d = h.state().doc();
+    assert_eq!(d.frame, FrameKind::Ohne);
+    assert_eq!(d.page, Page { format: PaperFormat::A2, landscape: false });
+    assert!(d.objects.is_empty());
+}

@@ -46,6 +46,7 @@ Die Lizenzangaben sind die von Wikimedia Commons (Stand 2026-11-06). Die Rechtsl
 | P013 | Public domain | ISO | https://commons.wikimedia.org/wiki/File:ISO_7010_P013.svg |
 | P020 | Public domain | ISO | https://commons.wikimedia.org/wiki/File:ISO_7010_P020.svg |
 | P023 | Public domain | ISO | https://commons.wikimedia.org/wiki/File:ISO_7010_P023.svg |
+| F016 (Löschdecke) | [CC0](http://creativecommons.org/publicdomain/zero/1.0/deed.en) | Clemenspool | https://commons.wikimedia.org/wiki/File:ISO_7010_F016.svg |
 | W001 | Public domain | Maxxl2 | https://commons.wikimedia.org/wiki/File:ISO_7010_W001.svg |
 | W002 | Public domain | Maxxl2 | https://commons.wikimedia.org/wiki/File:ISO_7010_W002.svg |
 | W003 | Public domain | MaxxL | https://commons.wikimedia.org/wiki/File:ISO_7010_W003.svg |

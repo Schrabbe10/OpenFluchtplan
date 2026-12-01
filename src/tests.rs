@@ -453,3 +453,50 @@ fn formatwechsel_auf_a4() {
         assert!(rows * cols as usize >= n, "Legende passt nicht: {rows} Zeilen × {cols} Spalten für {n} Einträge");
     }
 }
+
+/// Maßstab 1:200 → 1:100 mit Zeichnung: Grundriss doppelt so groß, Symbole gleich groß,
+/// reale Längen unverändert. Nur Angabe ändern: Zeichnung bleibt.
+#[test]
+fn massstab_aendern_skaliert_zeichnung() {
+    let mut d = Doc { scale_n: 200.0, ..Doc::default() };
+    let c = templates::layout(&d).plan.center();
+    let w = d.add(ObjKind::Wall { pts: vec![c, c + Pos::new(50.0, 0.0)], thickness: 1.0, closed: false }, Style::default(), 1);
+    let s = d.add(ObjKind::Symbol { id: "F001".into(), pos: c + Pos::new(10.0, 10.0), size: 8.0, rot: 0.0 }, Style::NONE, 4);
+    let real_vorher = d.real_m(50.0);
+    let f = templates::massstab_aendern(&mut d, 100.0, true, true);
+    assert!((f - 2.0).abs() < 1e-4);
+    assert_eq!(d.scale_n, 100.0);
+    let o = |id| d.objects.iter().find(|o| o.id == id).unwrap().kind.clone();
+    if let ObjKind::Wall { pts, thickness, .. } = o(w) {
+        let len = pts[0].dist(pts[1]);
+        assert!((len - 100.0).abs() < 1e-3);
+        assert!((d.real_m(len) - real_vorher).abs() < 1e-3, "reale Länge geändert");
+        assert!((thickness - 2.0).abs() < 1e-4);
+    }
+    if let ObjKind::Symbol { pos, size, .. } = o(s) {
+        assert!((size - 8.0).abs() < 1e-4, "Symbolgröße verändert");
+        assert!(pos.dist(c + Pos::new(20.0, 20.0)) < 1e-3);
+    }
+    // nur die Angabe
+    let vorher = d.objects.clone();
+    assert_eq!(templates::massstab_aendern(&mut d, 250.0, false, true), 1.0);
+    assert_eq!(d.scale_n, 250.0);
+    assert_eq!(d.objects, vorher);
+}
+
+/// Hinweislinie: Linie plus gefüllter Punkt am Anfang, im Export enthalten.
+#[test]
+fn hinweislinie_mit_punkt() {
+    let mut d = Doc::default();
+    let a = Pos::new(100.0, 100.0);
+    d.add(ObjKind::Leader { a, b: Pos::new(130.0, 90.0), dot: 1.5 }, Style::line(farbe::SCHWARZ, 0.35), 5);
+    let o = &d.objects[0];
+    let mut prims = Vec::new();
+    crate::render::obj_prims(&mut prims, &d, o, true);
+    assert!(prims.iter().any(|p| matches!(p, crate::render::Prim::Stroke { .. })));
+    assert!(prims.iter().any(|p| matches!(p, crate::render::Prim::Fill { pts, .. } if BBox::from_pts(pts).center().dist(a) < 0.01)));
+    assert!(ops::hit(&o.kind, a, 0.1));
+    assert_eq!(ops::handles(&o.kind).len(), 2);
+    let json = serde_json::to_string(&d).unwrap();
+    assert_eq!(serde_json::from_str::<Doc>(&json).unwrap(), d);
+}

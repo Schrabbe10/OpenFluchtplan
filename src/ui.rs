@@ -307,7 +307,13 @@ impl App {
 
 
     pub fn new_menu(&mut self, ui: &mut egui::Ui) {
-        let items: [(&str, FrameKind, PaperFormat, bool); 10] = [
+        if ui.button("Leeres Blatt A3 quer").clicked() {
+            self.new_blank(PaperFormat::A3, true);
+            ui.close();
+        }
+        ui.menu_button("Leeres Blatt in anderem Format …", |ui| self.blank_menu(ui));
+        ui.separator();
+        let items: [(&str, FrameKind, PaperFormat, bool); 9] = [
             ("Flucht- und Rettungsplan A3 quer (empfohlen)", FrameKind::FrVollstaendig, PaperFormat::A3, true),
             ("Flucht- und Rettungsplan A3 hoch", FrameKind::FrVollstaendig, PaperFormat::A3, false),
             ("Flucht- und Rettungsplan zweizeilig A3", FrameKind::FrZweizeilig, PaperFormat::A3, true),
@@ -317,7 +323,6 @@ impl App {
             ("Brandschutzplan A2 quer", FrameKind::BrandschutzVollstaendig, PaperFormat::A2, true),
             ("Feuerwehr-Laufkarte A4 quer", FrameKind::Laufkarte, PaperFormat::A4, true),
             ("Feuerwehr-Laufkarte A3 quer", FrameKind::Laufkarte, PaperFormat::A3, true),
-            ("Leeres Blatt A3 quer", FrameKind::Ohne, PaperFormat::A3, true),
         ];
         for (name, f, p, l) in items {
             if ui.button(name).clicked() {
@@ -475,7 +480,6 @@ impl App {
         group(ui, "Plan einrichten", |ui| {
             let mut page = self.doc().page;
             let mut frame = self.doc().frame;
-            let mut scale = self.doc().scale_n;
             col(ui, |ui| {
                 row(ui, |ui| {
                     egui::ComboBox::from_id_salt("fmt").width(64.0).selected_text(page.format.name()).show_ui(ui, |ui| {
@@ -489,8 +493,9 @@ impl App {
                     if self.tiny(ui, "hoch", "Hoch", Opt::sel(!page.landscape), "Hochformat").clicked() {
                         page.landscape = false;
                     }
-                    ui.label("1:");
-                    ui.add(egui::DragValue::new(&mut scale).range(1.0..=100000.0).speed(5.0)).on_hover_text("Maßstab");
+                    if ui.button(format!("M 1:{}", self.doc().scale_n)).on_hover_text("Maßstab ändern (Zeichnung wahlweise mitskalieren)").clicked() {
+                        self.open_scale_dialog();
+                    }
                 });
                 row(ui, |ui| {
                     egui::ComboBox::from_id_salt("frame").width(214.0).selected_text(frame.name()).show_ui(ui, |ui| {
@@ -501,7 +506,7 @@ impl App {
                 });
                 self.tool_rb(ui, "massstab_distanz", "Maßstab durch Entfernung", Tool::ScaleByDistance, "Zwei Punkte mit bekanntem Abstand anklicken", 1);
             });
-            let changed = page != self.doc().page || frame != self.doc().frame || scale != self.doc().scale_n;
+            let changed = page != self.doc().page || frame != self.doc().frame;
             if changed {
                 let tab = self.tab_mut();
                 tab.push_undo();
@@ -510,7 +515,6 @@ impl App {
                 }
                 tab.doc.page = page;
                 tab.doc.frame = frame;
-                tab.doc.scale_n = scale;
                 tab.fit = true;
             }
             if self.big(ui, "rahmen", "Rahmen und Titel …", Opt::default(), "Planrahmen, Titel und Angaben").clicked() {
@@ -649,6 +653,7 @@ impl App {
             col(ui, |ui| {
                 self.tool_rb(ui, "tabelle", "Tabelle", Tool::Table, "Tabelle", 1);
                 self.tool_rb(ui, "notiz", "Notiz", Tool::Note, "Notiz (wird nicht gedruckt)", 1);
+                self.tool_rb(ui, "hinweislinie", "Hinweislinie", Tool::Leader, "Linie mit Punkt: zeigt vom Zeichen auf den Standort (z. B. Feuerlöscher)", 1);
             });
         });
         group(ui, "Planelemente", |ui| {
@@ -1601,6 +1606,10 @@ fn kind_ui(ui: &mut egui::Ui, k: &mut ObjKind, focus: bool, scale_n: f32) {
         }
         ObjKind::Polyline { closed, .. } => {
             ui.checkbox(closed, "Geschlossen");
+        }
+        ObjKind::Leader { dot, .. } => {
+            ui.add(egui::DragValue::new(dot).range(0.0..=10.0).speed(0.05).prefix("Punkt ").suffix(" mm"));
+            ui.label(RichText::new("Der Punkt markiert den Standort, die Linie führt zum Zeichen.").weak().small());
         }
         ObjKind::Image { opacity, data, .. } => {
             ui.add(egui::Slider::new(opacity, 0.05..=1.0).text("Deckkraft"));

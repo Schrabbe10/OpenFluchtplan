@@ -559,7 +559,7 @@ fn build() -> Vec<SymbolDef> {
     add("F006", Brandschutz, "Brandmeldetelefon", fire(&format!("<g transform='translate(-4,8) scale(0.85)'>{}</g>{}", phone(W), small_flame(W))));
     add("PFEIL_ROT", Brandschutz, "Richtungsangabe (Brandschutz)", fire(&arrow(W)));
     add("PFEIL_ROT_DIAG", Brandschutz, "Richtungsangabe schräg (Brandschutz)", fire(&diag_arrow(W)));
-    add("F_LOESCHDECKE", Brandschutz, "Löschdecke", fire(&format!("<rect x='22' y='14' width='44' height='70' fill='{W}'/><path d='M30 84 L30 92 M58 84 L58 92' stroke='{W}' stroke-width='5'/>{}", small_flame(W))));
+    add("F_LOESCHDECKE", Brandschutz, "Löschdecke (F016)", fire(&format!("<rect x='22' y='14' width='44' height='70' fill='{W}'/><path d='M30 84 L30 92 M58 84 L58 92' stroke='{W}' stroke-width='5'/>{}", small_flame(W))));
 
     // --- Feuerwehrpläne (DIN 14034-6, eigene Darstellung) ---
     for (id, t, name) in [
@@ -856,9 +856,19 @@ fn build() -> Vec<SymbolDef> {
 }
 
 
-/// Gemeinfreie ISO-7010-Grafiken (Wikimedia Commons, siehe assets/iso7010/QUELLEN.md); sie ersetzen
-/// unsere eigenen Zeichnungen der gleichnamigen Zeichen.
+/// Gemeinfreie Originalgrafiken (Wikimedia Commons, siehe assets/iso7010/QUELLEN.md und
+/// assets/ghs/QUELLEN.md); sie ersetzen unsere eigenen Zeichnungen der gleichnamigen Zeichen.
 const ISO7010: &[(&str, &str)] = &[
+    ("F_LOESCHDECKE", include_str!("../assets/iso7010/F016.svg")),
+    ("GHS01", include_str!("../assets/ghs/GHS01.svg")),
+    ("GHS02", include_str!("../assets/ghs/GHS02.svg")),
+    ("GHS03", include_str!("../assets/ghs/GHS03.svg")),
+    ("GHS04", include_str!("../assets/ghs/GHS04.svg")),
+    ("GHS05", include_str!("../assets/ghs/GHS05.svg")),
+    ("GHS06", include_str!("../assets/ghs/GHS06.svg")),
+    ("GHS07", include_str!("../assets/ghs/GHS07.svg")),
+    ("GHS08", include_str!("../assets/ghs/GHS08.svg")),
+    ("GHS09", include_str!("../assets/ghs/GHS09.svg")),
     ("E001", include_str!("../assets/iso7010/E001.svg")),
     ("E002", include_str!("../assets/iso7010/E002.svg")),
     ("E003", include_str!("../assets/iso7010/E003.svg")),

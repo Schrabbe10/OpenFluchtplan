@@ -67,6 +67,7 @@ pub enum Tool {
     CutPlan,
     Guide,
     Container,
+    Leader,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -83,7 +84,7 @@ impl Tool {
         match self {
             Select | Pan => Need::One,
             Text | Symbol(_) | Note | ScaleBar | Qr | RoomArea | FillPolygon(_) | InsertPoint | SegmentCut | Fillet | Table | Guide => Need::One,
-            Line | Rect | Container | Circle | Ellipse | NGon | Dimension | Window | Door | DoubleDoor | Stairs | Grid | FloorSection | Legend | Block(_) | MeasureM | MeasureMm | ScaleByDistance | ZoomBox | CutPlan => Need::Two,
+            Line | Leader | Rect | Container | Circle | Ellipse | NGon | Dimension | Window | Door | DoubleDoor | Stairs | Grid | FloorSection | Legend | Block(_) | MeasureM | MeasureMm | ScaleByDistance | ZoomBox | CutPlan => Need::Two,
             Arc | MeasureAngle | FireCurve => Need::Three,
             Polyline | Polygon | Hose | Spline | Wall | WallOrtho | Room | Area(_) | Route | RouteCurved | Laufweg | Cloud | Fence | Rail => Need::Multi,
         }
@@ -105,6 +106,7 @@ impl Tool {
             },
             Need::Two => match self {
                 Door | DoubleDoor => "Angelpunkt klicken, dann Richtung/Breite klicken.".into(),
+                Leader => "Erst den Standort klicken (Punkt), dann die Stelle am Zeichen.".into(),
                 Dimension => "Anfangs- und Endpunkt klicken.".into(),
                 ScaleByDistance => "Zwei Punkte mit bekanntem Abstand klicken.".into(),
                 MeasureM | MeasureMm => "Zwei Punkte klicken, um zu messen.".into(),
@@ -174,6 +176,7 @@ impl Tool {
             CutPlan => "Plan schneiden".into(),
             Guide => "Hilfslinie".into(),
             Container => "Container".into(),
+            Leader => "Hinweislinie".into(),
         }
     }
 }
@@ -189,6 +192,8 @@ pub struct Settings {
     pub point_snap: bool,
     pub rulers: bool,
     pub guides: bool,
+    /// Mausrad zoomt (wie in CAD-Programmen); sonst blättert es wie in Office, Strg+Rad zoomt
+    pub wheel_zoom: bool,
     pub wall_mm: f32,
     pub symbol_mm: f32,
     pub text_mm: f32,
@@ -216,6 +221,7 @@ impl Default for Settings {
             point_snap: true,
             rulers: true,
             guides: true,
+            wheel_zoom: false,
             wall_mm: 1.2,
             symbol_mm: 8.0,
             text_mm: 3.5,
@@ -263,6 +269,10 @@ pub enum Drag {
     Move { last: Pos },
     Handle { id: u64, idx: usize },
     Box { start: Pos },
+    /// Hilfslinie verschieben (aus dem Lineal gezogen oder angefasst)
+    Guide { idx: usize },
+    /// Bildlaufleiste ziehen (Ausdehnung beim Anfassen festgehalten)
+    Scroll { vertical: bool, ext: BBox },
 }
 
 pub struct DocTab {
@@ -360,6 +370,11 @@ pub struct Dialogs {
     pub sm_from: String,
     pub sm_to: String,
     pub scale_dist: Option<f32>,
+    /// Dialog „Maßstab ändern“
+    pub scale: bool,
+    pub scale_new: f32,
+    pub scale_content: bool,
+    pub scale_keep_signs: bool,
     pub scale_dist_m: f32,
     pub options: bool,
     pub about: bool,
@@ -493,6 +508,37 @@ impl App {
 
     pub fn error(&mut self, e: impl Into<String>) {
         self.dlg.error = Some(e.into());
+    }
+
+    /// Dialog „Maßstab ändern“ mit dem aktuellen Maßstab vorbelegen.
+    pub fn open_scale_dialog(&mut self) {
+        self.dlg.scale_new = self.doc().scale_n;
+        self.dlg.scale_content = true;
+        self.dlg.scale_keep_signs = true;
+        self.dlg.scale = true;
+    }
+
+    /// Leeres Blatt ohne Rahmen, Kopf und Legende.
+    pub fn new_blank(&mut self, format: PaperFormat, landscape: bool) {
+        self.new_doc(FrameKind::Ohne, format, landscape);
+        self.status = format!("Leeres Blatt {} {}.", format.name(), if landscape { "quer" } else { "hoch" });
+    }
+
+    /// Auswahl „Leeres Blatt“: alle Formate, jeweils quer oder hoch.
+    pub fn blank_menu(&mut self, ui: &mut eframe::egui::Ui) {
+        for f in PaperFormat::LISTE {
+            ui.horizontal(|ui| {
+                ui.label(f.name());
+                if ui.button("quer").clicked() {
+                    self.new_blank(f, true);
+                    ui.close();
+                }
+                if ui.button("hoch").clicked() {
+                    self.new_blank(f, false);
+                    ui.close();
+                }
+            });
+        }
     }
 
     // ---------- Dateien ----------
@@ -1147,7 +1193,7 @@ impl App {
             ObjKind::Text { text, .. } => !text.trim().is_empty(),
             ObjKind::Polyline { pts, .. } | ObjKind::Wall { pts, .. } | ObjKind::Route { pts, .. } | ObjKind::Spline { pts } | ObjKind::Fence { pts } | ObjKind::Rail { pts } => pts.len() >= 2 && polyline_len(pts) > 0.05,
             ObjKind::Area { pts, .. } | ObjKind::Room { pts, .. } => polygon_area(pts) > 0.01,
-            ObjKind::Line { a, b } => a.dist(*b) > 0.05,
+            ObjKind::Line { a, b } | ObjKind::Leader { a, b, .. } => a.dist(*b) > 0.05,
             ObjKind::Group { children } => !children.is_empty(),
             _ => true,
         });

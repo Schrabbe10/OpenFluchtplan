@@ -444,6 +444,12 @@ pub fn obj_prims<'a>(out: &mut Prims<'a>, doc: &'a Doc, o: &'a Obj, printing: bo
     let col = st.stroke.map(|s| s.color).unwrap_or(farbe::SCHWARZ);
     match &o.kind {
         ObjKind::Line { a, b } => style_prims(out, &[*a, *b], false, st),
+        ObjKind::Leader { a, b, dot } => {
+            style_prims(out, &[*a, *b], false, st);
+            if *dot > 0.0 {
+                out.push(Prim::Fill { pts: arc_pts(*a, dot / 2.0, dot / 2.0, 0.0, 360.0), color: col });
+            }
+        }
         ObjKind::Polyline { pts, closed } => style_prims(out, pts, *closed, st),
         ObjKind::Rect { a, b, radius } => {
             let bb = BBox::from_two(*a, *b);

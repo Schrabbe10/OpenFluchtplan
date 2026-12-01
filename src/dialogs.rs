@@ -44,6 +44,9 @@ impl App {
                 cols[0].menu_button("Neuen Plan anlegen …", |ui| {
                     self.new_menu(ui);
                 });
+                cols[0].menu_button("Leeres Blatt …", |ui| {
+                    self.blank_menu(ui);
+                });
                 if cols[0].button("Plan öffnen …").clicked() {
                     self.open_dialog();
                     close = true;
@@ -496,6 +499,7 @@ impl App {
                 ui.add(egui::DragValue::new(&mut self.dlg.scale_dist_m).range(0.01..=100000.0).speed(0.1).prefix("Tatsächliche Entfernung ").suffix(" m"));
                 let n = self.dlg.scale_dist_m * 1000.0 / d.max(0.001);
                 ui.label(format!("Ergibt Maßstab 1:{n:.0}"));
+                ui.label(RichText::new("Die Zeichnung bleibt, wie sie ist. Es wird nur der Maßstab festgelegt, damit Messungen und Flächen stimmen.").weak().small());
                 go = ui.button("Übernehmen").clicked();
             });
             if go {
@@ -510,6 +514,50 @@ impl App {
             if !open {
                 self.dlg.scale_dist = None;
             }
+        }
+        // Maßstab ändern
+        if self.dlg.scale {
+            let mut open = true;
+            let mut go = false;
+            let alt = self.doc().scale_n;
+            win("Maßstab ändern").open(&mut open).show(ctx, |ui| {
+                ui.label(format!("Aktueller Maßstab: 1:{alt}"));
+                ui.horizontal(|ui| {
+                    ui.label("Neuer Maßstab  1:");
+                    ui.add(egui::DragValue::new(&mut self.dlg.scale_new).range(1.0..=100000.0).speed(1.0));
+                });
+                ui.horizontal_wrapped(|ui| {
+                    for n in [50.0, 100.0, 150.0, 200.0, 250.0, 500.0, 1000.0, 2000.0] {
+                        if ui.selectable_label(self.dlg.scale_new == n, format!("1:{n}")).clicked() {
+                            self.dlg.scale_new = n;
+                        }
+                    }
+                });
+                ui.separator();
+                ui.radio_value(&mut self.dlg.scale_content, true, "Zeichnung mitskalieren (Grundriss wird größer bzw. kleiner)");
+                ui.radio_value(&mut self.dlg.scale_content, false, "Nur die Maßstabsangabe ändern (Zeichnung bleibt unverändert)");
+                ui.add_enabled(self.dlg.scale_content, egui::Checkbox::new(&mut self.dlg.scale_keep_signs, "Symbole, Texte und Fluchtwegbreiten in ihrer Größe belassen"));
+                let neu = self.dlg.scale_new.max(1.0);
+                if self.dlg.scale_content && (alt - neu).abs() > 1e-3 && alt > 0.0 {
+                    let f = alt / neu;
+                    let wort = if f > 1.0 { "vergrößert" } else { "verkleinert" };
+                    ui.label(format!("Die Zeichnung wird um den Faktor {f:.2} {wort} (um die Mitte des Planbereichs)."));
+                    if f > 1.0 {
+                        ui.label(RichText::new("Passt sie danach nicht mehr in den Planbereich, ein größeres Format wählen oder den Ausschnitt verschieben.").weak().small());
+                    }
+                }
+                ui.add_space(4.0);
+                go = ui.button("Übernehmen").clicked();
+            });
+            if go {
+                let (neu, inhalt, behalten) = (self.dlg.scale_new.max(1.0).round(), self.dlg.scale_content, self.dlg.scale_keep_signs);
+                let tab = self.tab_mut();
+                tab.push_undo();
+                let f = templates::massstab_aendern(&mut tab.doc, neu, inhalt, behalten);
+                self.status = if (f - 1.0).abs() > 1e-3 { format!("Maßstab 1:{neu}, Zeichnung mit Faktor {f:.2} skaliert.") } else { format!("Maßstab auf 1:{neu} gesetzt.") };
+                open = false;
+            }
+            self.dlg.scale = open;
         }
         // QR-Code
         if let Some(p) = self.dlg.qr {
@@ -653,6 +701,12 @@ impl App {
                     ui.end_row();
                     ui.label("Willkommensdialog");
                     ui.checkbox(&mut s.show_welcome, "Beim Start anzeigen");
+                    ui.end_row();
+                    ui.label("Mausrad");
+                    ui.vertical(|ui| {
+                        ui.radio_value(&mut s.wheel_zoom, false, "Blättern wie in Office (Strg+Rad zoomt)");
+                        ui.radio_value(&mut s.wheel_zoom, true, "Zoomen wie in CAD-Programmen (Strg+Rad blättert)");
+                    });
                     ui.end_row();
                 });
                 ui.label(RichText::new("Hinweis: Nach DIN ISO 23601 sollen Sicherheitszeichen im Plan mindestens ca. 7 mm groß sein.").weak().small());

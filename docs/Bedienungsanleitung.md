@@ -17,12 +17,16 @@ Optional für DWG: kostenloser *ODA File Converter* (opendesign.com) – wird au
 ## Arbeitsablauf
 
 1. **Datei › Neu** – Planart und Format wählen (Flucht- und Rettungsplan A3 quer empfohlen,
-   A4 nur für Einzelräume; Feuerwehrplan; Laufkarte; Brandschutzplan).
+   A4 nur für Einzelräume; Feuerwehrplan; Laufkarte; Brandschutzplan) oder ein **leeres Blatt**
+   ohne Rahmen in jedem Format, quer oder hoch.
 2. **Grundriss** – *Plan › Importieren* (PDF, PNG/JPG/BMP/TIF, DXF, DWG) oder per Drag & Drop
    auf das Fenster. Alternativ selbst zeichnen mit Wand, Raum, Tür, Fenster, Treppe.
    *Grundriss extrahieren* erkennt Wände automatisch aus einem Bild.
 3. **Maßstab** – *Plan › Maßstab durch Entfernung*: zwei Punkte mit bekanntem Abstand anklicken
    und die reale Länge eingeben. Danach stimmen Maßlinien, Raumflächen und Kurvenradien.
+   **Maßstab ändern** (Schaltfläche „M 1:…“ unter *Plan* oder in der Statusleiste): neuen Maßstab
+   wählen und entweder die Zeichnung mitskalieren (1:200 → 1:100 verdoppelt den Grundriss,
+   Symbole und Texte behalten auf Wunsch ihre Größe) oder nur die Angabe ändern.
 4. **Fluchtwege** – *Einfügen › Fluchtwege* (Pfeile werden automatisch gesetzt) oder Flächen per
    *Polygon füllen* in einen von Wänden umschlossenen Bereich klicken.
 5. **Symbole** – links aus der Bibliothek wählen (Suche oder Kategorie) und in den Plan klicken.
@@ -60,8 +64,10 @@ Nach Änderungen Stand und Planersteller im Plankopf anpassen.
 
 | Aktion | Bedienung |
 |---|---|
-| Zoomen | Mausrad (Touchpad: zwei Finger spreizen) |
-| Ansicht verschieben | Strg+Mausrad senkrecht · Umschalt+Mausrad waagerecht · mittlere Maustaste, Leertaste + Ziehen oder Werkzeug „Verschieben“ |
+| Blättern | Mausrad senkrecht · Umschalt+Mausrad waagerecht · Bildlaufleisten rechts und unten · mittlere Maustaste, Leertaste + Ziehen oder Werkzeug „Verschieben“ |
+| Zoomen | Strg+Mausrad (Touchpad: zwei Finger spreizen). Wer lieber wie im CAD mit dem Rad zoomt: *Extras › Optionen › Mausrad* |
+| Hilfslinien | Aus dem oberen bzw. linken Lineal in den Plan ziehen · mit der Auswahl verschieben · zurück ins Lineal ziehen löscht sie · gezeichnete Punkte rasten an Hilfslinien ein |
+| Hinweislinie | *Einfügen › Hinweislinie*: erst den Standort klicken (Punkt), dann die Stelle am Zeichen |
 | Auswählen | Klick · Umschalt+Klick ergänzt · Rahmen von links = vollständig, von rechts = schneidend · Alt+Ziehen = Rahmen auch über Objekten |
 | Form ändern | Griffpunkte der Auswahl ziehen |
 | Linienzüge beenden | Doppelklick, Enter oder Rechtsklick · Esc bricht ab |
@@ -81,7 +87,7 @@ Entf Löschen · R Drehen 90° · F Einpassen
 - **Zeichnen:** Linie, Linienzug, Polygon, Rechteck, Container, Kreis, Ellipse, Bogen, N-Eck, Spline,
   Schlauch, Text, Tabelle, Maßlinie, Wand, Wand orthogonal, Raum, Raummaß (m²), Fenster, Tür,
   Doppeltür, Treppe, Notiz (nicht gedruckt), Revisionswolke, Zaun, Gleis, Maßstabsleiste, QR-Code,
-  Planraster (A1 …), Legende, Hilfslinien
+  Planraster (A1 …), Legende, Hilfslinien, Hinweislinie (Linie mit Punkt, z. B. vom Feuerlöscherzeichen zum Standort)
 - **Flucht- und Feuerwehrflächen:** Fluchtweg mit Pfeilen (gerade/Bogen), Laufweg der Feuerwehr,
   Flächen nach DIN 14095 (befahrbar, nicht befahrbar, besondere Gefahren, Löschwasser, betroffene
   bauliche Anlage, Gaslöschbereich, Sprinklerbereich)
@@ -89,7 +95,7 @@ Entf Löschen · R Drehen 90° · F Einpassen
   Baustoffe A1/A2/B1, notwendige Treppe/Flur, Sicherheitstreppenraum, Schleuse, Brandabschnitt
 - **Symbolbibliothek (222 Zeichen, eigene Darstellung):** Rettungs-, Brandschutz-, Warn-,
   Gebots- und Verbotszeichen (ISO 7010), Feuerwehrplan-Symbole (DIN 14034-6), Brandmeldetechnik
-  für Laufkarten, GHS-Gefahrstoffe, Gebäudebeschilderung, Verkehrszeichen/Zufahrt, Nordpfeile,
+  für Laufkarten, GHS-Gefahrstoffe (UN-Originalpiktogramme), Gebäudebeschilderung, Verkehrszeichen/Zufahrt, Nordpfeile,
   Einrichtung; eigene SVG-Symbole importierbar
 - **Bearbeiten:** Rückgängig/Wiederholen, Zwischenablage, Gruppieren, Mehrfachkopie, Drehen,
   Spiegeln, Größe ändern, Ausrichten, Reihenfolge, Ebenen (sichtbar/gesperrt), Suchen/Ersetzen,

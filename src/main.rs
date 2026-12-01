@@ -134,7 +134,9 @@ impl eframe::App for app::App {
                     ui.label(format!("x {:.1}  y {:.1} mm  ({:.2} m / {:.2} m)", m.x, m.y, d.real_m(m.x), d.real_m(m.y)));
                 }
                 ui.separator();
-                ui.label(format!("M 1:{}", self.doc().scale_n));
+                if ui.link(format!("M 1:{}", self.doc().scale_n)).on_hover_text("Maßstab ändern").clicked() {
+                    self.open_scale_dialog();
+                }
                 ui.label(format!("Zoom {:.0} %", self.tab().zoom / 3.7795 * 100.0));
                 ui.label(format!("{} Objekte", self.doc().objects.len()));
                 if !self.status.is_empty() {
