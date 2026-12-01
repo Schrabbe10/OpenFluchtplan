@@ -9,6 +9,8 @@ use crate::model::*;
 use crate::{extract, ops, presets, render};
 
 const SEL_COLOR: Color32 = Color32::from_rgb(0, 120, 215);
+/// Breite der Bildlaufleisten (Pixel)
+const SB: f32 = 12.0;
 
 /// DIN 14090: Mindestbreite der Kurve in Abhängigkeit vom Außenradius (m).
 pub fn din14090_width(r_out_m: f32) -> f32 {
@@ -44,7 +46,7 @@ impl App {
             ObjKind::Area { .. } => "Flächen",
             ObjKind::Route { .. } => "Fluchtwege",
             ObjKind::Symbol { .. } => "Symbole",
-            ObjKind::Text { .. } | ObjKind::Dimension { .. } | ObjKind::Note { .. } | ObjKind::Table { .. } | ObjKind::Room { .. } | ObjKind::Legend { .. } | ObjKind::Block { .. } => "Beschriftung",
+            ObjKind::Text { .. } | ObjKind::Leader { .. } | ObjKind::Dimension { .. } | ObjKind::Note { .. } | ObjKind::Table { .. } | ObjKind::Room { .. } | ObjKind::Legend { .. } | ObjKind::Block { .. } => "Beschriftung",
             _ => return doc.active_layer,
         };
         doc.find_layer_by_name(name)
@@ -60,6 +62,7 @@ impl App {
         let p2 = pts.get(2).copied();
         Some(match &self.tool {
             Tool::Line => (ObjKind::Line { a: p0, b: p1? }, black),
+            Tool::Leader => (ObjKind::Leader { a: p0, b: p1?, dot: 1.5 }, Style::line(farbe::SCHWARZ, 0.35)),
             Tool::Rect => (ObjKind::Rect { a: p0, b: p1?, radius: 0.0 }, black),
             Tool::Container => (ObjKind::Rect { a: p0, b: p1?, radius: 2.0 }, Style { stroke: Some(StrokeStyle::new(farbe::SCHWARZ, 0.4)), fill: Fill::Farbe(farbe::WEISS) }),
             Tool::Circle => (ObjKind::Circle { c: p0, r: p0.dist(p1?).max(0.2) }, black),
@@ -373,6 +376,17 @@ impl App {
             let g = self.settings.grid_mm;
             q = Pos::new((q.x / g).round() * g, (q.y / g).round() * g);
         }
+        // Hilfslinien ziehen Punkte an (jede Achse für sich)
+        if self.settings.guides {
+            let tol = 6.0 / zoom;
+            for g in &self.doc().guides {
+                if g.vertical && (p.x - g.at).abs() < tol {
+                    q.x = g.at;
+                } else if !g.vertical && (p.y - g.at).abs() < tol {
+                    q.y = g.at;
+                }
+            }
+        }
         q
     }
 
@@ -389,8 +403,8 @@ impl App {
         {
             let tab = &mut self.tabs[self.active];
             if tab.fit {
-                tab.zoom = ((rect.width() - 40.0 - ruler) / pw).min((rect.height() - 40.0 - ruler) / ph).max(0.05);
-                tab.offset = Vec2::new((rect.width() + ruler - pw * tab.zoom) / 2.0, (rect.height() + ruler - ph * tab.zoom) / 2.0);
+                tab.zoom = ((rect.width() - 40.0 - ruler - SB) / pw).min((rect.height() - 40.0 - ruler - SB) / ph).max(0.05);
+                tab.offset = Vec2::new((rect.width() + ruler - SB - pw * tab.zoom) / 2.0, (rect.height() + ruler - SB - ph * tab.zoom) / 2.0);
                 tab.fit = false;
             } else if tab.zoom < 0.0 {
                 // Bereich zoomen (siehe zoom_to)
@@ -400,8 +414,10 @@ impl App {
                 tab.offset = Vec2::new(20.0 - min.x * tab.zoom, 20.0 - min.y * tab.zoom);
             }
             if let Some(m) = resp.hover_pos() {
-                // Mausrad: zoomen; Strg+Rad: senkrecht, Umschalt+Rad: waagerecht verschieben;
-                // waagerechtes Rad/Touchpad verschiebt seitlich, Touchpad-Spreizen zoomt.
+                // Mausrad wie in Office: blättern, Umschalt+Rad: seitlich, Strg+Rad: zoomen.
+                // Einstellung „Mausrad zoomt“ (wie CAD): Rad zoomt, Strg+Rad blättert.
+                // Waagerechtes Rad/Touchpad verschiebt seitlich, Touchpad-Spreizen zoomt.
+                let wheel_zoom = self.settings.wheel_zoom;
                 let (scroll, pan, pinch) = ui.input(|i| {
                     let (mut scroll, mut pan, mut pinch) = (0.0f32, Vec2::ZERO, 1.0f32);
                     for e in &i.events {
@@ -413,10 +429,10 @@ impl App {
                                         egui::MouseWheelUnit::Line => 50.0,
                                         egui::MouseWheelUnit::Page => rect.height(),
                                     };
-                                if modifiers.command {
-                                    pan += d;
-                                } else if modifiers.shift {
+                                if modifiers.shift {
                                     pan.x += if d.x != 0.0 { d.x } else { d.y };
+                                } else if modifiers.command == wheel_zoom {
+                                    pan += d;
                                 } else {
                                     scroll += d.y;
                                     pan.x += d.x;
@@ -451,6 +467,36 @@ impl App {
         let (shift, cmd) = ui.input(|i| (i.modifiers.shift, i.modifiers.command));
         let ortho_axis = self.tool == Tool::WallOrtho;
         let snapped = mouse.map(|m| self.snap(m, zoom, self.draft.last().copied(), shift, ortho_axis));
+
+        // ---------- Hilfslinie ziehen (aus dem Lineal oder in der Auswahl angefasst) ----------
+        let inner = Rect::from_min_max(rect.min + Vec2::splat(ruler), rect.max - Vec2::splat(SB));
+        if let Some(Drag::Guide { idx }) = self.drag {
+            let pointer = ctx.pointer_latest_pos();
+            if let Some(p) = pointer {
+                let m = view.to_mm(p);
+                let raster = if self.settings.grid_snap && self.settings.grid_mm > 0.1 { self.settings.grid_mm } else { 0.5 };
+                if let Some(g) = self.tab_mut().doc.guides.get_mut(idx) {
+                    let v = if g.vertical { m.x } else { m.y };
+                    g.at = (v / raster).round() * raster;
+                }
+            }
+            if !ui.input(|i| i.pointer.primary_down()) {
+                // zurück ins Lineal bzw. aus der Zeichenfläche gezogen: Hilfslinie entfernen
+                if pointer.is_none_or(|p| !inner.contains(p)) {
+                    let tab = self.tab_mut();
+                    if idx < tab.doc.guides.len() {
+                        tab.doc.guides.remove(idx);
+                    }
+                    self.status = "Hilfslinie entfernt.".into();
+                }
+                self.drag = None;
+            }
+        } else if self.tool == Tool::Select && self.settings.guides && self.drag.is_none() {
+            if let Some(i) = mouse.and_then(|m| self.guide_at(m, zoom)) {
+                let vertical = self.doc().guides[i].vertical;
+                ctx.set_cursor_icon(if vertical { egui::CursorIcon::ResizeHorizontal } else { egui::CursorIcon::ResizeVertical });
+            }
+        }
 
         // ---------- Interaktion ----------
         // Mit aktivem Symbol-Werkzeug: über einem Symbol oder Griffpunkt verschieben/skalieren statt neu platzieren
@@ -555,9 +601,22 @@ impl App {
         canvas::paint_prims(&painter, &ctx, &mut self.textures, doc, &prims, view);
 
         if self.settings.guides {
-            for g in &doc.guides {
-                let (a, b) = if g.vertical { (Pos::new(g.at, -1000.0), Pos::new(g.at, ph + 1000.0)) } else { (Pos::new(-1000.0, g.at), Pos::new(pw + 1000.0, g.at)) };
-                painter.add(Shape::dashed_line(&[view.to_screen(a), view.to_screen(b)], Stroke::new(1.0, Color32::from_rgb(0, 190, 220)), 6.0, 4.0));
+            let aktiv = match self.drag {
+                Some(Drag::Guide { idx }) => Some(idx),
+                _ => None,
+            };
+            let farbe = Color32::from_rgb(0, 170, 210);
+            for (i, g) in doc.guides.iter().enumerate() {
+                let s = view.to_screen(Pos::new(g.at, g.at));
+                let (a, b) = if g.vertical { (Pos2::new(s.x, rect.top()), Pos2::new(s.x, rect.bottom())) } else { (Pos2::new(rect.left(), s.y), Pos2::new(rect.right(), s.y)) };
+                if aktiv == Some(i) {
+                    painter.line_segment([a, b], Stroke::new(1.5, farbe));
+                    let txt = format!("{:.1} mm  ({:.2} m)", g.at, doc.real_m(g.at));
+                    let at = if g.vertical { Pos2::new(s.x + 6.0, rect.top() + ruler + 6.0) } else { Pos2::new(rect.left() + ruler + 6.0, s.y + 4.0) };
+                    painter.text(at, Align2::LEFT_TOP, txt, FontId::proportional(12.0), Color32::from_rgb(0, 90, 130));
+                } else {
+                    painter.add(Shape::dashed_line(&[a, b], Stroke::new(1.0, farbe), 6.0, 4.0));
+                }
             }
         }
 
@@ -622,12 +681,116 @@ impl App {
 
         if self.settings.rulers {
             draw_rulers(&painter, rect, view, mouse);
+            self.ruler_guides(ui, rect, ruler, view);
         }
+        self.scrollbars(ui, &painter, rect, inner, view, pw, ph);
         if self.tool == Tool::Pan || space {
             ctx.set_cursor_icon(egui::CursorIcon::Grab);
         } else if self.tool != Tool::Select && resp.hovered() {
             ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
         }
+    }
+
+    /// Hilfslinie in Mausnähe (Index), bei Bildschirmabstand unter 4 Pixeln.
+    fn guide_at(&self, p: Pos, zoom: f32) -> Option<usize> {
+        self.doc().guides.iter().position(|g| ((if g.vertical { p.x } else { p.y }) - g.at).abs() * zoom < 4.0)
+    }
+
+    /// Aus dem oberen Lineal eine waagerechte, aus dem linken eine senkrechte Hilfslinie ziehen.
+    fn ruler_guides(&mut self, ui: &mut egui::Ui, rect: Rect, t: f32, view: View) {
+        let top = Rect::from_min_max(Pos2::new(rect.min.x + t, rect.min.y), Pos2::new(rect.max.x - SB, rect.min.y + t));
+        let left = Rect::from_min_max(Pos2::new(rect.min.x, rect.min.y + t), Pos2::new(rect.min.x + t, rect.max.y - SB));
+        for (r, vertical) in [(top, false), (left, true)] {
+            let resp = ui.interact(r, egui::Id::NULL.with(("lineal", vertical)), Sense::drag());
+            let resp = resp.on_hover_text(if vertical { "Ziehen: senkrechte Hilfslinie" } else { "Ziehen: waagerechte Hilfslinie" });
+            if resp.hovered() && self.drag.is_none() {
+                ui.ctx().set_cursor_icon(if vertical { egui::CursorIcon::ResizeHorizontal } else { egui::CursorIcon::ResizeVertical });
+            }
+            if resp.drag_started() {
+                if let Some(p) = ui.ctx().pointer_latest_pos() {
+                    let m = view.to_mm(p);
+                    self.settings.guides = true;
+                    let tab = self.tab_mut();
+                    tab.push_undo();
+                    tab.doc.guides.push(Guide { vertical, at: if vertical { m.x } else { m.y } });
+                    let idx = tab.doc.guides.len() - 1;
+                    self.drag = Some(Drag::Guide { idx });
+                }
+            }
+        }
+    }
+
+    /// Bildlaufleisten rechts und unten: Schieber ziehen, neben den Schieber klicken blättert seitenweise.
+    #[allow(clippy::too_many_arguments)]
+    fn scrollbars(&mut self, ui: &mut egui::Ui, painter: &egui::Painter, rect: Rect, inner: Rect, view: View, pw: f32, ph: f32) {
+        let blatt = BBox::from_two(Pos::new(0.0, 0.0), Pos::new(pw, ph)).expand(pw.max(ph) * 0.25);
+        let sichtbar = BBox::from_two(view.to_mm(inner.min), view.to_mm(inner.max));
+        let grund = Color32::from_rgb(0xe6, 0xe6, 0xe6);
+        for vertical in [false, true] {
+            let track = if vertical {
+                Rect::from_min_max(Pos2::new(rect.max.x - SB, inner.min.y), Pos2::new(rect.max.x, inner.max.y))
+            } else {
+                Rect::from_min_max(Pos2::new(inner.min.x, rect.max.y - SB), Pos2::new(inner.max.x, rect.max.y))
+            };
+            // Während des Ziehens bleibt die Ausdehnung fest, sonst läuft der Schieber davon
+            let ext = match self.drag {
+                Some(Drag::Scroll { vertical: v, ext }) if v == vertical => ext,
+                _ => blatt.union(sichtbar),
+            };
+            let (len, e0, el, s0, s1) = if vertical { (track.height(), ext.min.y, ext.h(), sichtbar.min.y, sichtbar.max.y) } else { (track.width(), ext.min.x, ext.w(), sichtbar.min.x, sichtbar.max.x) };
+            if len < 30.0 || el <= 0.0 {
+                continue;
+            }
+            let mut a = ((s0 - e0) / el * len).clamp(0.0, len);
+            let mut b = ((s1 - e0) / el * len).clamp(0.0, len);
+            if b - a < 24.0 {
+                let mitte = ((a + b) / 2.0).clamp(12.0, len - 12.0);
+                (a, b) = (mitte - 12.0, mitte + 12.0);
+            }
+            let thumb = if vertical {
+                Rect::from_min_max(Pos2::new(track.min.x + 2.0, track.min.y + a), Pos2::new(track.max.x - 2.0, track.min.y + b))
+            } else {
+                Rect::from_min_max(Pos2::new(track.min.x + a, track.min.y + 2.0), Pos2::new(track.min.x + b, track.max.y - 2.0))
+            };
+            let r = ui.interact(track, egui::Id::NULL.with(("bildlauf", vertical)), Sense::click_and_drag());
+            if r.drag_started() {
+                self.drag = Some(Drag::Scroll { vertical, ext });
+            }
+            let mut schritt = 0.0;
+            if r.dragged() {
+                let d = if vertical { r.drag_delta().y } else { r.drag_delta().x };
+                schritt = -d / len * el * view.zoom;
+            }
+            if r.clicked() {
+                if let Some(p) = r.interact_pointer_pos() {
+                    let pos = if vertical { p.y - track.min.y } else { p.x - track.min.x };
+                    let seite = if vertical { inner.height() } else { inner.width() } * 0.9;
+                    schritt = if pos < a {
+                        seite
+                    } else if pos > b {
+                        -seite
+                    } else {
+                        0.0
+                    };
+                }
+            }
+            if schritt != 0.0 {
+                let tab = &mut self.tabs[self.active];
+                if vertical {
+                    tab.offset.y += schritt;
+                } else {
+                    tab.offset.x += schritt;
+                }
+                ui.ctx().request_repaint();
+            }
+            if r.drag_stopped() {
+                self.drag = None;
+            }
+            painter.rect_filled(track, 0.0, grund);
+            let aktiv = r.hovered() || r.dragged();
+            painter.rect_filled(thumb, 4.0, if aktiv { Color32::from_rgb(0x78, 0x78, 0x78) } else { Color32::from_rgb(0xa6, 0xa6, 0xa6) });
+        }
+        painter.rect_filled(Rect::from_min_max(rect.max - Vec2::splat(SB), rect.max), 0.0, grund);
     }
 
     fn select_interaction(&mut self, resp: &egui::Response, view: &View, additive: bool) {
@@ -651,9 +814,15 @@ impl App {
                 }
                 // Alt: immer Auswahlrahmen (auch wenn unter dem Mauszeiger ein Objekt liegt)
                 let alt = resp.ctx.input(|i| i.modifiers.alt);
+                // Hilfslinie am Startpunkt des Ziehens suchen (die Maus ist da schon ein Stück weiter)
+                let start = resp.ctx.input(|i| i.pointer.press_origin()).map(|s| view.to_mm(s)).unwrap_or(p);
+                let guide = if self.settings.guides && !alt { self.guide_at(start, zoom) } else { None };
                 if let Some((id, idx)) = handle {
                     self.tab_mut().push_undo();
                     self.drag = Some(Drag::Handle { id, idx });
+                } else if let Some(idx) = guide {
+                    self.tab_mut().push_undo();
+                    self.drag = Some(Drag::Guide { idx });
                 } else if let Some(id) = self.hit_test(p, 5.0 / zoom).filter(|_| !alt) {
                     let tab = self.tab_mut();
                     if !tab.sel.contains(&id) {

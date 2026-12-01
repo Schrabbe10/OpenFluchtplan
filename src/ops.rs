@@ -27,6 +27,7 @@ pub fn bounds(o: &ObjKind) -> BBox {
         | ObjKind::Block { a, b, .. }
         | ObjKind::Grid { a, b, .. }
         | ObjKind::FloorSection { a, b, .. } => BBox::from_two(*a, *b),
+        ObjKind::Leader { a, b, dot } => BBox::from_two(*a, *b).expand(dot / 2.0),
         ObjKind::Polyline { pts, .. }
         | ObjKind::Spline { pts }
         | ObjKind::Room { pts, .. }
@@ -93,6 +94,7 @@ pub fn bounds_doc(doc: &Doc, o: &ObjKind) -> BBox {
 pub fn hit(o: &ObjKind, p: Pos, tol: f32) -> bool {
     match o {
         ObjKind::Line { a, b } => dist_to_segment(p, *a, *b) <= tol,
+        ObjKind::Leader { a, b, dot } => dist_to_segment(p, *a, *b) <= tol || p.dist(*a) <= dot / 2.0 + tol,
         ObjKind::Polyline { pts, closed } => dist_to_polyline(p, pts, *closed) <= tol || (*closed && point_in_polygon(p, pts)),
         ObjKind::Spline { pts } => dist_to_polyline(p, &spline_pts(pts), false) <= tol,
         ObjKind::Hose { pts, width } | ObjKind::Route { pts, width, .. } => dist_to_polyline(p, pts, false) <= width / 2.0 + tol,
@@ -279,6 +281,7 @@ fn map_pts(pts: &mut [Pos], f: &impl Fn(Pos) -> Pos) {
 fn map_points(o: &mut ObjKind, f: &impl Fn(Pos) -> Pos) {
     match o {
         ObjKind::Line { a, b }
+        | ObjKind::Leader { a, b, .. }
         | ObjKind::Rect { a, b, .. }
         | ObjKind::Image { a, b, .. }
         | ObjKind::Window { a, b, .. }
@@ -415,6 +418,7 @@ pub fn mirror(o: &mut ObjKind, c: Pos, horizontal: bool) {
 pub fn handles(o: &ObjKind) -> Vec<Pos> {
     match o {
         ObjKind::Line { a, b }
+        | ObjKind::Leader { a, b, .. }
         | ObjKind::Rect { a, b, .. }
         | ObjKind::Image { a, b, .. }
         | ObjKind::Window { a, b, .. }
@@ -454,6 +458,7 @@ pub fn handles(o: &ObjKind) -> Vec<Pos> {
 pub fn set_handle(o: &mut ObjKind, i: usize, p: Pos) {
     match o {
         ObjKind::Line { a, b }
+        | ObjKind::Leader { a, b, .. }
         | ObjKind::Rect { a, b, .. }
         | ObjKind::Image { a, b, .. }
         | ObjKind::Window { a, b, .. }
@@ -704,6 +709,7 @@ pub fn texte_enthalten(o: &ObjKind, suche: &str) -> bool {
 pub fn kind_name(o: &ObjKind) -> &'static str {
     match o {
         ObjKind::Line { .. } => "Linie",
+        ObjKind::Leader { .. } => "Hinweislinie",
         ObjKind::Polyline { closed: true, .. } => "Polygon",
         ObjKind::Polyline { .. } => "Linienzug",
         ObjKind::Path { .. } => "Pfad",

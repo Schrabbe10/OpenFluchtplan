@@ -128,6 +128,7 @@ fn body(name: &str) -> Option<String> {
         "fang" => format!("<path d='M4 9.3h16M4 14.7h16M9.3 4v16M14.7 4v16' stroke-dasharray='1.5 1.3'/><circle cx='14.7' cy='9.3' r='2.6' fill='{A}' stroke='{A}'/>"),
         "punktfang" => format!("<path d='M4 18L18 6'/><rect x='14' y='2' width='8' height='8' stroke='{A}'/><circle cx='18' cy='6' r='1.3' fill='{A}' stroke='{A}'/>"),
         "lineal" => format!("<rect x='2.5' y='8' width='19' height='8' rx='1'/><path d='M6 8v3M9.5 8v4M13 8v3M16.5 8v4'/>"),
+        "hinweislinie" => format!("<path d='M6 18L19 5'/><circle cx='6' cy='18' r='2.6' fill='{R}' stroke='{R}'/><rect x='16' y='2' width='6' height='6' fill='{R}' stroke='{R}'/>"),
         "hilfslinie" => format!("<path d='M2 8h20M15 2v20' stroke='{A}' stroke-dasharray='3 2'/>"),
         "hilfslinie_loeschen" => format!("<path d='M2 8h20M15 2v20' stroke='{A}' stroke-dasharray='3 2'/><path d='M4 14l6 6M10 14l-6 6' stroke='{R}' stroke-width='1.8'/>"),
         "hintergrund" => format!("<path d='M12 3a9 9 0 1 0 0 18c1.5 0 2-1 1.5-2-.6-1.4.4-3 2-3H18a3 3 0 0 0 3-3c0-5.5-4-10-9-10z'/><circle cx='7.5' cy='11' r='1.5' fill='{R}' stroke='none'/><circle cx='10' cy='7' r='1.5' fill='{Y}' stroke='none'/><circle cx='15' cy='7' r='1.5' fill='{G}' stroke='none'/><circle cx='8.5' cy='15.5' r='1.5' fill='{A}' stroke='none'/>"),
@@ -204,7 +205,6 @@ const NAMEN: &[&str] = &[
     "fluchtweg", "pfeil", "raster", "geschoss", "loeschen", "rueckgaengig", "wiederholen", "fuellen", "plan_schneiden", "punkt", "symbolmanager",
     "suchen", "einfuegen", "ausschneiden", "kopieren", "duplizieren", "alles", "invertieren", "gleiche", "gruppieren", "gruppe_aufheben",
     "symbole_erkennen", "mehrfach", "versatz", "drehen", "spiegeln_h", "spiegeln_v", "vorne", "hinten", "ausrichten", "segment", "ecke", "kurve",
-    "distanz", "winkel", "gitter", "fang", "punktfang", "lineal", "hilfslinie", "hilfslinie_loeschen", "hintergrund", "qualitaet", "osm", "wms",
+    "distanz", "winkel", "gitter", "fang", "punktfang", "lineal", "hilfslinie", "hinweislinie", "hilfslinie_loeschen", "hintergrund", "qualitaet", "osm", "wms",
     "optionen", "archiv", "dearchiv", "bso", "svg_symbol", "logo", "hilfe", "info",
 ];
-

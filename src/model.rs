@@ -171,6 +171,8 @@ impl BlockArt {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum ObjKind {
     Line { a: Pos, b: Pos },
+    /// Hinweislinie: Linie mit Punkt am Anfang `a` (zeigt vom Zeichen auf den tatsächlichen Standort)
+    Leader { a: Pos, b: Pos, dot: f32 },
     Polyline { pts: Vec<Pos>, closed: bool },
     Rect { a: Pos, b: Pos, radius: f32 },
     Circle { c: Pos, r: f32 },

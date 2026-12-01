@@ -341,6 +341,55 @@ pub fn inhalt_umsetzen(doc: &mut Doc, alt: BBox) -> Option<f32> {
     Some(f)
 }
 
+/// Maßstab auf 1:`neu` ändern. Mit `inhalt` wird die Zeichnung um den Faktor alt/neu um die
+/// Mitte des Planbereichs skaliert, die realen Maße bleiben also gleich (1:200 → 1:100 verdoppelt
+/// den Grundriss). `zeichen_behalten`: Symbole, Texte, Notizen und Fluchtwegbreiten behalten ihre
+/// Größe auf dem Blatt. Planbausteine (Legende, Schriftfeld, Tabellen …) bleiben, wo sie sind.
+/// Liefert den Faktor (1.0, wenn nur die Angabe geändert wurde).
+pub fn massstab_aendern(doc: &mut Doc, neu: f32, inhalt: bool, zeichen_behalten: bool) -> f32 {
+    let alt = doc.scale_n;
+    if neu <= 0.0 {
+        return 1.0;
+    }
+    doc.scale_n = neu;
+    if !inhalt || alt <= 0.0 || (alt - neu).abs() < 1e-3 {
+        return 1.0;
+    }
+    let f = alt / neu;
+    let c = layout(doc).plan.center();
+    for o in &mut doc.objects {
+        massstab_obj(&mut o.kind, c, f, zeichen_behalten);
+    }
+    for g in &mut doc.guides {
+        let m = if g.vertical { c.x } else { c.y };
+        g.at = m + (g.at - m) * f;
+    }
+    f
+}
+
+fn massstab_obj(k: &mut ObjKind, c: Pos, f: f32, zeichen_behalten: bool) {
+    use crate::ops;
+    match k {
+        ObjKind::Legend { .. } | ObjKind::Block { .. } | ObjKind::FloorSection { .. } | ObjKind::Table { .. } | ObjKind::QrCode { .. } | ObjKind::ScaleBar { .. } => {}
+        ObjKind::Group { children } => {
+            for ch in children {
+                massstab_obj(&mut ch.kind, c, f, zeichen_behalten);
+            }
+        }
+        ObjKind::Symbol { pos, .. } | ObjKind::Text { pos, .. } | ObjKind::Note { pos, .. } if zeichen_behalten => {
+            *pos = c + (*pos - c) * f;
+        }
+        _ => {
+            ops::scale(k, c, f);
+            match k {
+                ObjKind::Wall { thickness, .. } | ObjKind::Window { thickness, .. } => *thickness *= f,
+                ObjKind::Route { width, .. } if zeichen_behalten => *width /= f,
+                _ => {}
+            }
+        }
+    }
+}
+
 fn white_box(out: &mut Prims, bb: BBox, line_w: f32) {
     fill_rect(out, bb.min, bb.max, farbe::WEISS);
     frame_rect(out, bb.min, bb.max, line_w, farbe::SCHWARZ);
